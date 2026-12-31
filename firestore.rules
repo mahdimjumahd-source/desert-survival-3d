@@ -1,0 +1,273 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidLanguage(lang) {
+      return lang in ['ar', 'en', 'zh', 'es', 'ru', 'fr', 'tr'];
+    }
+
+    function isValidDifficulty(diff) {
+      return diff in ['EASY', 'MEDIUM', 'HARD'];
+    }
+
+    function isValidRoomStatus(st) {
+      return st in ['WAITING', 'PLAYING', 'WON', 'LOST'];
+    }
+
+    function isValidRoomMemberList(list) {
+      return list is list &&
+             list.size() >= 1 &&
+             list.size() <= 4 &&
+             list[0] is string;
+    }
+
+    function isRoomMember(roomCode) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/rooms/$(roomCode)) &&
+             request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomCode)).data.memberUids;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             isValidLanguage(data.language) &&
+             data.bestDistanceMeters is int && data.bestDistanceMeters >= 0 && data.bestDistanceMeters <= 1000000 &&
+             data.totalZombieKills is int && data.totalZombieKills >= 0 && data.totalZombieKills <= 10000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoom(data) {
+      return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             isValidRoomMemberList(data.memberUids) &&
+             isValidRoomStatus(data.status) &&
+             isValidLanguage(data.language) &&
+             data.distanceKm is int && data.distanceKm in [5, 10, 20] &&
+             isValidDifficulty(data.difficulty) &&
+             data.maxPlayers is int && data.maxPlayers >= 1 && data.maxPlayers <= 4 &&
+             data.memberUids.size() <= data.maxPlayers &&
+             data.worldSeed is int && data.worldSeed >= 1 && data.worldSeed <= 2147483647 &&
+             data.carX is number && data.carX >= -50000 && data.carX <= 50000 &&
+             data.carY is number && data.carY >= -500 && data.carY <= 500 &&
+             data.carZ is number && data.carZ >= -50000 && data.carZ <= 50000 &&
+             data.carYaw is number && data.carYaw >= -1000 && data.carYaw <= 1000 &&
+             data.carSpeed is number && data.carSpeed >= -100 && data.carSpeed <= 200 &&
+             data.carHealth is number && data.carHealth >= 0 && data.carHealth <= 100 &&
+             data.carFuel is number && data.carFuel >= 0 && data.carFuel <= 100 &&
+             data.distanceTraveled is number && data.distanceTraveled >= 0 && data.distanceTraveled <= 50000 &&
+             data.nightFactor is number && data.nightFactor >= 0 && data.nightFactor <= 1 &&
+             data.headlightsOn is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoomPlayer(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.seatIndex is int && data.seatIndex >= -1 && data.seatIndex <= 3 &&
+             data.x is number && data.x >= -50000 && data.x <= 50000 &&
+             data.y is number && data.y >= -500 && data.y <= 500 &&
+             data.z is number && data.z >= -50000 && data.z <= 50000 &&
+             data.yaw is number && data.yaw >= -1000 && data.yaw <= 1000 &&
+             data.health is number && data.health >= 0 && data.health <= 100 &&
+             data.weaponId is int && data.weaponId >= 0 && data.weaponId <= 4 &&
+             data.shooting is bool &&
+             data.speaking is bool &&
+             data.muted is bool &&
+             data.alive is bool &&
+             data.kills is int && data.kills >= 0 && data.kills <= 100000 &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoomEvent(data) {
+      return data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.eventType in ['ZOMBIE_HIT', 'ZOMBIE_KILL', 'CAR_REPAIR', 'CAR_REFUEL', 'PICKUP', 'SHOT'] &&
+             data.targetId is string && data.targetId.size() <= 64 &&
+             data.value is number && data.value >= -1000 && data.value <= 10000 &&
+             data.x is number && data.x >= -50000 && data.x <= 50000 &&
+             data.z is number && data.z >= -50000 && data.z <= 50000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidVoiceSignal(data) {
+      return data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128 &&
+             data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128 &&
+             data.fromUid != data.toUid &&
+             data.kind in ['offer', 'answer', 'ice'] &&
+             (!('sdp' in data) || (data.sdp is string && data.sdp.size() <= 16000)) &&
+             (!('candidate' in data) || (data.candidate is string && data.candidate.size() <= 2000)) &&
+             (!('sdpMid' in data) || (data.sdpMid is string && data.sdpMid.size() <= 64)) &&
+             (!('sdpMLineIndex' in data) || (data.sdpMLineIndex is int && data.sdpMLineIndex >= 0 && data.sdpMLineIndex <= 32)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // 1. User profiles (owner-isolated)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'language', 'bestDistanceMeters', 'totalZombieKills', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'language', 'bestDistanceMeters', 'totalZombieKills', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'language', 'bestDistanceMeters', 'totalZombieKills', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 2. Multiplayer rooms (6-char uppercase code)
+    match /rooms/{roomCode} {
+      // Any authenticated user knowing the 6-char room code can fetch it to join.
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      // List strictly scoped to rooms where the user is already a member.
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       isValidRoom(incoming()) &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().status == 'WAITING' &&
+                       incoming().memberUids.size() == 1 &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['hostId', 'memberUids', 'status', 'language', 'distanceKm', 'difficulty', 'maxPlayers', 'worldSeed', 'carX', 'carY', 'carZ', 'carYaw', 'carSpeed', 'carHealth', 'carFuel', 'distanceTraveled', 'nightFactor', 'headlightsOn', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['hostId', 'memberUids', 'status', 'language', 'distanceKm', 'difficulty', 'maxPlayers', 'worldSeed', 'carX', 'carY', 'carZ', 'carYaw', 'carSpeed', 'carHealth', 'carFuel', 'distanceTraveled', 'nightFactor', 'headlightsOn', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() &&
+                       isValidRoomCode(roomCode) &&
+                       isValidRoom(incoming()) &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().worldSeed == existing().worldSeed &&
+                       incoming().distanceKm == existing().distanceKm &&
+                       incoming().difficulty == existing().difficulty &&
+                       incoming().maxPlayers == existing().maxPlayers &&
+                       existing().status != 'WON' &&
+                       existing().status != 'LOST' && (
+                         // Action 1: Join waiting room (adds self, never exceeds maxPlayers)
+                         (existing().status == 'WAITING' &&
+                          !(request.auth.uid in existing().memberUids) &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])) ||
+                         // Action 2: Leave room (removes self if at least 1 remains)
+                         (request.auth.uid in existing().memberUids &&
+                          !(request.auth.uid in incoming().memberUids) &&
+                          incoming().memberUids.size() == existing().memberUids.size() - 1 &&
+                          existing().memberUids.hasAll(incoming().memberUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])) ||
+                         // Action 3: Host updates match lifecycle status
+                         (request.auth.uid == existing().hostId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'language', 'updatedAt'])) ||
+                         // Action 4: Active member syncs vehicle state
+                         (request.auth.uid in existing().memberUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['carX', 'carY', 'carZ', 'carYaw', 'carSpeed', 'carHealth', 'carFuel', 'distanceTraveled', 'nightFactor', 'headlightsOn', 'status', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidRoomCode(roomCode) && existing().hostId == request.auth.uid;
+
+      // 2a. Player live states (no bots — doc ID == player UID)
+      match /players/{playerId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(playerId) && isRoomMember(roomCode);
+        allow list: if isSignedIn() && isRoomMember(roomCode);
+
+        allow create: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(playerId) &&
+                         playerId == request.auth.uid &&
+                         isValidRoomPlayer(incoming()) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'displayName', 'seatIndex', 'x', 'y', 'z', 'yaw', 'health', 'weaponId', 'shooting', 'speaking', 'muted', 'alive', 'kills', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'displayName', 'seatIndex', 'x', 'y', 'z', 'yaw', 'health', 'weaponId', 'shooting', 'speaking', 'muted', 'alive', 'kills', 'updatedAt']) &&
+                         isRoomMember(roomCode);
+
+        allow update: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(playerId) &&
+                         playerId == request.auth.uid &&
+                         isValidRoomPlayer(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'seatIndex', 'x', 'y', 'z', 'yaw', 'health', 'weaponId', 'shooting', 'speaking', 'muted', 'alive', 'kills', 'updatedAt']) &&
+                         isRoomMember(roomCode);
+
+        allow delete: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(playerId) && playerId == request.auth.uid;
+      }
+
+      // 2b. Synced gameplay events
+      match /events/{eventId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(eventId) && isRoomMember(roomCode);
+        allow list: if isSignedIn() && isRoomMember(roomCode);
+
+        allow create: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(eventId) &&
+                         isValidRoomEvent(incoming()) &&
+                         incoming().actorUid == request.auth.uid &&
+                         incoming().keys().hasAll(['actorUid', 'eventType', 'targetId', 'value', 'x', 'z', 'createdAt']) &&
+                         incoming().keys().hasOnly(['actorUid', 'eventType', 'targetId', 'value', 'x', 'z', 'createdAt']) &&
+                         isRoomMember(roomCode);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(eventId) && existing().actorUid == request.auth.uid;
+      }
+
+      // 2c. WebRTC P2P voice signaling
+      match /signals/{signalId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(signalId) &&
+                      (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid);
+        allow list: if isSignedIn() &&
+                       (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+                         isValidRoomCode(roomCode) &&
+                         isValidId(signalId) &&
+                         isValidVoiceSignal(incoming()) &&
+                         incoming().fromUid == request.auth.uid &&
+                         incoming().keys().hasAll(['fromUid', 'toUid', 'kind', 'createdAt']) &&
+                         incoming().keys().hasOnly(['fromUid', 'toUid', 'kind', 'sdp', 'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAt']) &&
+                         isRoomMember(roomCode);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(signalId) &&
+                         (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid);
+      }
+    }
+  }
+}

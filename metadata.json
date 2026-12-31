@@ -1,0 +1,6 @@
+{
+  "name": "صحراء النجاة 3D",
+  "description": "لعبة بقاء 3D في الصحراء بوضع فردي وجماعي أونلاين حقيقي مع مراسلة صوتية و7 لغات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

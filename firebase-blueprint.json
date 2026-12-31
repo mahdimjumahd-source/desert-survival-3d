@@ -1,0 +1,123 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated player profile and aggregate desert survival stats.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Public player callsign (1-40 chars)." },
+        "language": { "type": "string", "enum": ["ar", "en", "zh", "es", "ru", "fr", "tr"], "description": "Selected UI language." },
+        "bestDistanceMeters": { "type": "integer", "description": "Best recorded distance in meters." },
+        "totalZombieKills": { "type": "integer", "description": "Total zombie eliminations." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "language", "bestDistanceMeters", "totalZombieKills", "createdAt", "updatedAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Real-time online multiplayer room (1-4 real players, no bots) keyed by a 6-character code.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "description": "UID of the room creator." },
+        "memberUids": { "type": "array", "description": "Bounded list (max 4) of real signed-in player UIDs." },
+        "status": { "type": "string", "enum": ["WAITING", "PLAYING", "WON", "LOST"], "description": "Lifecycle state of the match." },
+        "language": { "type": "string", "enum": ["ar", "en", "zh", "es", "ru", "fr", "tr"] },
+        "distanceKm": { "type": "integer", "enum": [5, 10, 20] },
+        "difficulty": { "type": "string", "enum": ["EASY", "MEDIUM", "HARD"] },
+        "maxPlayers": { "type": "integer" },
+        "worldSeed": { "type": "integer" },
+        "carX": { "type": "number" },
+        "carY": { "type": "number" },
+        "carZ": { "type": "number" },
+        "carYaw": { "type": "number" },
+        "carSpeed": { "type": "number" },
+        "carHealth": { "type": "number" },
+        "carFuel": { "type": "number" },
+        "distanceTraveled": { "type": "number" },
+        "nightFactor": { "type": "number" },
+        "headlightsOn": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["hostId", "memberUids", "status", "language", "distanceKm", "difficulty", "maxPlayers", "worldSeed", "carX", "carY", "carZ", "carYaw", "carSpeed", "carHealth", "carFuel", "distanceTraveled", "nightFactor", "headlightsOn", "createdAt", "updatedAt"]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "Live state for a single real player inside a multiplayer room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "seatIndex": { "type": "integer", "description": "-1 for on foot, 0-3 for vehicle seat." },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "yaw": { "type": "number" },
+        "health": { "type": "number" },
+        "weaponId": { "type": "integer" },
+        "shooting": { "type": "boolean" },
+        "speaking": { "type": "boolean" },
+        "muted": { "type": "boolean" },
+        "alive": { "type": "boolean" },
+        "kills": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "seatIndex", "x", "y", "z", "yaw", "health", "weaponId", "shooting", "speaking", "muted", "alive", "kills", "updatedAt"]
+    },
+    "RoomEvent": {
+      "title": "RoomEvent",
+      "description": "Synced gameplay event (zombie kill, hit, repair, refuel, pickup, shot).",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["ZOMBIE_HIT", "ZOMBIE_KILL", "CAR_REPAIR", "CAR_REFUEL", "PICKUP", "SHOT"] },
+        "targetId": { "type": "string" },
+        "value": { "type": "number" },
+        "x": { "type": "number" },
+        "z": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["actorUid", "eventType", "targetId", "value", "x", "z", "createdAt"]
+    },
+    "VoiceSignal": {
+      "title": "VoiceSignal",
+      "description": "WebRTC peer-to-peer audio signaling message (SDP offer/answer or ICE candidate).",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "kind": { "type": "string", "enum": ["offer", "answer", "ice"] },
+        "sdp": { "type": "string" },
+        "candidate": { "type": "string" },
+        "sdpMid": { "type": "string" },
+        "sdpMLineIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["fromUid", "toUid", "kind", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profile and stats isolated per authenticated user."
+    },
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Active multiplayer room documents keyed by 6-char room code."
+    },
+    "/rooms/{roomCode}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/RoomPlayer" },
+      "description": "Real-time player transforms, seats, health, weapons, and voice status."
+    },
+    "/rooms/{roomCode}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/RoomEvent" },
+      "description": "Ephemeral gameplay events for synchronized combat and vehicle maintenance."
+    },
+    "/rooms/{roomCode}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/VoiceSignal" },
+      "description": "WebRTC P2P voice chat signaling channel between room members."
+    }
+  }
+}
