@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>صحراء النجاة 3D — Desert Survival 3D</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="theme-dark">
+  <!-- 3D Viewport -->
+  <canvas id="gameCanvas" aria-label="Desert Survival 3D Viewport"></canvas>
+
+  <!-- Subtle atmospheric vignette & hit flash overlays -->
+  <div id="hitFlash" class="overlay-flash"></div>
+  <div id="nightVignette" class="night-vignette"></div>
+  <div id="fpCrosshair" class="fp-crosshair"></div>
+
+  <!-- Loading / WebGL Error Splash -->
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="loading-card">
+      <div class="brand-emblem">
+        <span class="sun-disc"></span>
+        <span class="dune-wave"></span>
+      </div>
+      <h1 id="loadTitle">صحراء النجاة 3D</h1>
+      <p id="loadStatus">جاري تجهيز الصحراء والإضاءة...</p>
+      <div class="loading-bar"><div id="loadProgress" class="loading-bar-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Main HUD (visible during gameplay) -->
+  <div id="hud" class="hud hidden">
+    <!-- Top Status Row -->
+    <div class="hud-top">
+      <!-- Primary Telemetry -->
+      <div class="hud-cluster glass-pill">
+        <div class="stat-block">
+          <span class="stat-label" data-i18n="distance">المسافة</span>
+          <span class="stat-value"><span id="hudDist">0</span> / <span id="hudTargetDist">5000</span><small>م</small></span>
+        </div>
+        <div class="progress-track"><div id="hudDistBar" class="progress-fill amber"></div></div>
+        <div class="mini-row">
+          <span id="hudTimeBadge" class="badge day">☀ <span data-i18n="day">نهار</span></span>
+          <span id="hudKillsBadge" class="badge kills">☠ <span id="hudKills">0</span></span>
+          <span id="hudConnBadge" class="badge conn hidden">● <span id="hudConnText">متصل</span></span>
+        </div>
+      </div>
+
+      <!-- Center Compass / Action Prompt -->
+      <div class="hud-center">
+        <div id="hudPrompt" class="action-prompt glass-pill hidden"></div>
+        <div id="freeLookHint" class="freelook-hint glass-pill hidden">↻ <span data-i18n="drag_to_look">اسحب الشاشة للنظر حولك (360°)</span></div>
+        <div id="hudToast" class="toast-banner hidden"></div>
+      </div>
+
+      <!-- Right/Left Utility Actions -->
+      <div class="hud-actions">
+        <button id="btnRecenterCam" class="icon-btn glass-pill hidden" type="button" title="Recenter Camera" aria-label="Recenter Camera">🎯</button>
+        <button id="btnHeadlights" class="icon-btn glass-pill" type="button" title="Headlights" aria-label="Headlights">💡</button>
+        <button id="btnCamera" class="cam-toggle-btn glass-pill" type="button" title="Switch View" aria-label="Switch Camera View">
+          <span id="camIcon">🎥</span>
+          <span id="camBadge" class="cam-badge">3P</span>
+        </button>
+        <button id="btnAudio" class="icon-btn glass-pill" type="button" title="Audio" aria-label="Audio">🔊</button>
+        <button id="btnPause" class="icon-btn glass-pill" type="button" title="Pause" aria-label="Pause">⏸</button>
+      </div>
+    </div>
+
+    <!-- Online Voice & Squad Roster (Multiplayer only) -->
+    <div id="voicePanel" class="voice-panel glass-pill hidden">
+      <div id="squadRoster" class="squad-roster"></div>
+      <div class="voice-controls">
+        <button id="btnMicToggle" class="pill-btn" type="button">🎤 <span data-i18n="mic">الميكروفون</span></button>
+        <button id="btnPtt" class="pill-btn ptt-btn" type="button">🔊 <span data-i18n="ptt">اضغط للتحدث</span></button>
+      </div>
+      <div id="voiceStatus" class="voice-status"></div>
+    </div>
+
+    <!-- Bottom Vitals + Controls -->
+    <div class="hud-bottom">
+      <!-- Touch Driving / Walking Controls -->
+      <div id="touchLeft" class="touch-pad">
+        <div class="steer-row">
+          <button id="btnLeft" class="touch-btn steer" type="button" aria-label="Left">◀</button>
+          <button id="btnRight" class="touch-btn steer" type="button" aria-label="Right">▶</button>
+        </div>
+        <div class="mode-row">
+          <button id="btnEnterExit" class="pill-btn accent" type="button">🚗 <span id="lblEnterExit" data-i18n="enter_car">ركوب</span></button>
+          <button id="btnSeats" class="pill-btn" type="button">💺 <span id="lblSeat">1</span></button>
+          <button id="btnSigL" class="pill-btn mini-util" type="button" aria-label="Left Signal">◀💡</button>
+          <button id="btnSigR" class="pill-btn mini-util" type="button" aria-label="Right Signal">💡▶</button>
+        </div>
+      </div>
+
+      <!-- Center Vitals Bar (Player HP, Shield, Car HP, Fuel, Weapon) -->
+      <div class="vitals-card glass-pill">
+        <div class="vital-bars">
+          <div class="vital">
+            <span class="vital-icon">❤</span>
+            <div class="bar"><div id="barPlayerHp" class="fill hp" style="width:100%"></div></div>
+            <span id="txtPlayerHp" class="vital-num">100</span>
+          </div>
+          <div class="vital">
+            <span class="vital-icon">🛡</span>
+            <div class="bar"><div id="barShield" class="fill shield" style="width:0%"></div></div>
+            <span id="txtShield" class="vital-num">0</span>
+          </div>
+          <div class="vital">
+            <span class="vital-icon">🚙</span>
+            <div class="bar"><div id="barCarHp" class="fill car" style="width:100%"></div></div>
+            <span id="txtCarHp" class="vital-num">100</span>
+          </div>
+          <div class="vital">
+            <span class="vital-icon">⛽</span>
+            <div class="bar"><div id="barFuel" class="fill fuel" style="width:100%"></div></div>
+            <span id="txtFuel" class="vital-num">100</span>
+          </div>
+        </div>
+        <div class="weapon-row" id="weaponBar">
+          <button class="weapon-slot active" data-weapon="0" type="button">🔫<small>∞</small></button>
+          <button class="weapon-slot" data-weapon="1" type="button">💥<small id="ammo1">16</small></button>
+          <button class="weapon-slot" data-weapon="2" type="button">⚡<small id="ammo2">90</small></button>
+          <button class="weapon-slot" data-weapon="3" type="button">💣<small id="ammo3">6</small></button>
+          <button class="weapon-slot" data-weapon="4" type="button">🎯<small id="ammo4">12</small></button>
+        </div>
+        <div class="speed-strip">
+          <span id="hudSpeed">0</span> <small>كم/س</small> •
+          <span id="hudWeaponName" data-i18n="w_pistol">مسدس</span> •
+          <span id="hudScore">0</span> <small data-i18n="score">نقاط</small>
+        </div>
+      </div>
+
+      <!-- Right Touch Actions -->
+      <div id="touchRight" class="touch-pad right">
+        <div class="action-row">
+          <button id="btnCrouchReload" class="touch-btn mini-sec hidden" type="button" aria-label="Crouch">🧎</button>
+          <button id="btnFire" class="touch-btn fire" type="button" aria-label="Fire">🔥</button>
+          <button id="btnJumpRepair" class="touch-btn sec" type="button" aria-label="Repair">🔧</button>
+        </div>
+        <div class="pedal-row">
+          <button id="btnBrake" class="touch-btn brake" type="button" aria-label="Brake">▼</button>
+          <button id="btnGas" class="touch-btn gas" type="button" aria-label="Gas">▲</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Seat Picker Popover -->
+  <div id="seatModal" class="modal hidden">
+    <div class="modal-card glass-panel small">
+      <h3 data-i18n="select_seat">اختر المقعد</h3>
+      <div class="seat-grid">
+        <button class="seat-btn" data-seat="0" type="button">1 — <span data-i18n="driver">سائق</span></button>
+        <button class="seat-btn" data-seat="1" type="button">2 — <span data-i18n="passenger">راكب أمامي</span></button>
+        <button class="seat-btn" data-seat="2" type="button">3 — <span data-i18n="rear_left">خلف يسار</span></button>
+        <button class="seat-btn" data-seat="3" type="button">4 — <span data-i18n="rear_right">خلف يمين</span></button>
+      </div>
+      <button id="btnCloseSeat" class="pill-btn wide" type="button" data-i18n="close">إغلاق</button>
+    </div>
+  </div>
+
+  <!-- Pause / Quick Settings Modal -->
+  <div id="pauseModal" class="modal hidden">
+    <div class="modal-card glass-panel">
+      <h2 data-i18n="paused">إيقاف مؤقت</h2>
+      <div class="quick-settings">
+        <label class="setting-row">
+          <span data-i18n="sand_quality">جودة الرسومات</span>
+          <select id="selSandQuality">
+            <option value="low" data-i18n="q_low">منخفضة (أداء)</option>
+            <option value="medium" selected data-i18n="q_medium">متوسطة</option>
+            <option value="high" data-i18n="q_high">عالية (الوضع الواقعي)</option>
+          </select>
+        </label>
+        <p class="realism-note" data-i18n="realism_note">الوضع العالي اختياري وقد يتطلب جهازاً قوياً</p>
+        <label class="setting-row">
+          <span data-i18n="controls">التحكم</span>
+          <select id="selControlMode">
+            <option value="touch" selected data-i18n="touch">لمس</option>
+            <option value="keyboard" data-i18n="keyboard">لوحة مفاتيح</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span data-i18n="language">اللغة</span>
+          <select id="selLanguage">
+            <option value="ar">العربية (RTL)</option>
+            <option value="en">English</option>
+            <option value="zh">中文</option>
+            <option value="es">Español</option>
+            <option value="ru">Русский</option>
+            <option value="fr">Français</option>
+            <option value="tr">Türkçe</option>
+          </select>
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button id="btnResumeGame" class="pill-btn primary wide" type="button" data-i18n="resume">استئناف</button>
+        <button id="btnRestartGame" class="pill-btn wide" type="button" data-i18n="restart">إعادة التشغيل</button>
+        <button id="btnExitToMenu" class="pill-btn danger wide" type="button" data-i18n="exit_menu">القائمة الرئيسية</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over / Victory Modal -->
+  <div id="endModal" class="modal hidden">
+    <div class="modal-card glass-panel">
+      <h2 id="endTitle">🎉 النجاة!</h2>
+      <p id="endSubtitle" class="end-sub"></p>
+      <div class="end-stats">
+        <div><span data-i18n="distance">المسافة</span><strong id="endDist">0 م</strong></div>
+        <div><span data-i18n="kills">القتلى</span><strong id="endKills">0</strong></div>
+        <div><span data-i18n="score">النقاط</span><strong id="endScore">0</strong></div>
+        <div><span data-i18n="best_score">أفضل نتيجة</span><strong id="endBest">0</strong></div>
+      </div>
+      <div class="modal-actions">
+        <button id="btnPlayAgain" class="pill-btn primary wide" type="button" data-i18n="play_again">العب مجدداً</button>
+        <button id="btnEndMenu" class="pill-btn wide" type="button" data-i18n="exit_menu">القائمة الرئيسية</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Standalone Web Main Menu (Solo offline + Real Online Multiplayer via Firebase) -->
+  <div id="webMenu" class="modal hidden">
+    <div class="modal-card glass-panel web-menu-card">
+      <div class="brand-emblem">
+        <span class="sun-disc"></span>
+        <span class="dune-wave"></span>
+      </div>
+      <h1 data-i18n="app_title">صحراء النجاة 3D</h1>
+      <p class="end-sub" data-i18n="web_subtitle">اصنع رحلتك عبر الصحراء — لوحة المفاتيح أو اللمس</p>
+
+      <div class="mode-tabs" role="tablist">
+        <button id="tabSingle" class="mode-tab active" type="button" role="tab" data-i18n="tab_single">وضع فردي</button>
+        <button id="tabOnline" class="mode-tab" type="button" role="tab" data-i18n="tab_online">جماعي أونلاين</button>
+      </div>
+
+      <div class="quick-settings">
+        <label class="setting-row">
+          <span data-i18n="language">اللغة</span>
+          <select id="webLang">
+            <option value="ar">العربية (RTL)</option>
+            <option value="en">English</option>
+            <option value="zh">中文</option>
+            <option value="es">Español</option>
+            <option value="ru">Русский</option>
+            <option value="fr">Français</option>
+            <option value="tr">Türkçe</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span data-i18n="distance">المسافة</span>
+          <select id="webDist">
+            <option value="5">5 km</option>
+            <option value="10">10 km</option>
+            <option value="20">20 km</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span data-i18n="difficulty">الصعوبة</span>
+          <select id="webDiff">
+            <option value="EASY" data-i18n="easy">سهل</option>
+            <option value="MEDIUM" selected data-i18n="medium">متوسط</option>
+            <option value="HARD" data-i18n="hard">صعب</option>
+          </select>
+        </label>
+        <label class="setting-row">
+          <span data-i18n="sand_quality">جودة الرسومات</span>
+          <select id="webQuality">
+            <option value="low" data-i18n="q_low">منخفضة (أداء)</option>
+            <option value="medium" selected data-i18n="q_medium">متوسطة</option>
+            <option value="high" data-i18n="q_high">عالية (الوضع الواقعي)</option>
+          </select>
+        </label>
+        <p class="realism-note" data-i18n="realism_note">الوضع العالي اختياري وقد يتطلب جهازاً قوياً</p>
+        <label id="rowCompanions" class="setting-row">
+          <span data-i18n="ai_companions">مرافقون آليون (فردي)</span>
+          <select id="webCompanions">
+            <option value="3" selected>3</option>
+            <option value="0">0</option>
+          </select>
+        </label>
+        <label id="rowMaxPlayers" class="setting-row hidden">
+          <span data-i18n="max_players">الحد الأقصى للاعبين</span>
+          <select id="webMaxPlayers">
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4" selected>4</option>
+            <option value="1">1</option>
+          </select>
+        </label>
+      </div>
+
+      <!-- Solo Actions -->
+      <div id="panelSingle" class="modal-actions">
+        <button id="btnWebStart" class="pill-btn primary wide" type="button" data-i18n="play_single">ابدأ الوضع الفردي</button>
+        <button id="btnWebResume" class="pill-btn wide hidden" type="button" data-i18n="resume">استئناف</button>
+      </div>
+
+      <!-- Online Multiplayer Actions (Firebase Auth + Firestore + WebRTC Voice) -->
+      <div id="panelOnline" class="online-panel hidden">
+        <p class="realism-note" data-i18n="online_no_bots">أونلاين حقيقي حتى 4 لاعبين — بدون لاعبين وهميين</p>
+
+        <div id="onlineSignedOut">
+          <button id="btnGoogleSignIn" class="pill-btn primary wide" type="button">🔐 <span data-i18n="online_sign_in">تسجيل الدخول عبر Google</span></button>
+        </div>
+
+        <div id="onlineSignedIn" class="online-user-row hidden">
+          <span id="onlineUserName">Survivor</span>
+          <button id="btnGoogleSignOut" class="pill-btn danger" type="button" data-i18n="online_sign_out">خروج</button>
+        </div>
+
+        <div id="onlineRoomForms" class="modal-actions hidden">
+          <button id="btnCreateRoom" class="pill-btn primary wide" type="button" data-i18n="create_room">إنشاء غرفة جديدة</button>
+          <div class="join-row">
+            <input id="inpJoinCode" class="room-input" type="text" maxlength="6" autocomplete="off" data-i18n-placeholder="room_code_placeholder" placeholder="رمز 6 أحرف" />
+            <button id="btnJoinRoom" class="pill-btn accent" type="button" data-i18n="join_room">انضمام</button>
+          </div>
+        </div>
+
+        <div id="onlineLobby" class="lobby-box hidden">
+          <div class="lobby-code-row">
+            <span id="lobbyRoomCode" class="lobby-code">------</span>
+            <button id="btnCopyRoomCode" class="pill-btn" type="button" data-i18n="copy_code">نسخ</button>
+          </div>
+          <div id="lobbyRoomMeta" class="lobby-meta"></div>
+          <div id="lobbyPlayersList" class="lobby-players"></div>
+          <button id="btnStartOnlineMatch" class="pill-btn primary wide hidden" type="button" data-i18n="start_match">ابدأ الرحلة</button>
+          <p id="lobbyWaitingHint" class="realism-note hidden" data-i18n="waiting_host">بانتظار بدء المضيف للمباراة...</p>
+          <button id="btnLeaveRoom" class="pill-btn danger wide" type="button" data-i18n="leave_room">مغادرة الغرفة</button>
+        </div>
+
+        <p id="onlineStatus" class="online-status"></p>
+      </div>
+
+      <p class="controls-hint" data-i18n="controls_hint">WASD قيادة/مشي • F سيارة • 1-4 مقاعد • C منظور 1P/3P • X توجيه • R تلقيم • Z انحناء • V صوت</p>
+      <div class="modal-actions">
+        <a class="yt-link" href="https://www.youtube.com/@mhdy_m7006" target="_blank" rel="noopener">صنع بواسطة Mahdi • YouTube</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js CDN with dual fallback -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"
+          onerror="this.onerror=null;var s=document.createElement('script');s.src='https://unpkg.com/three@0.160.0/build/three.min.js';document.head.appendChild(s);"></script>
+  <script src="i18n.js"></script>
+  <script src="textures.js"></script>
+  <script src="audio.js"></script>
+  <script src="models.js"></script>
+  <script src="voice.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="game.js"></script>
+  <script type="module" src="online.js"></script>
+</body>
+</html>
